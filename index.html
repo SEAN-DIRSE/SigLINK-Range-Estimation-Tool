@@ -1,0 +1,769 @@
+<!doctype html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DTC Range Estimation Tool</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; position: relative; min-height: 100vh; }
+    .container { max-width: 800px; margin: auto; }
+    .header { display: flex; align-items: center; margin-bottom: 10px; }
+    .section { margin-bottom: 20px; }
+    .logo { width: 100px; height: auto; }
+    h1, h2, h3 { color: #333; }
+    .section p { margin: 12px 0; padding: 0; }
+    table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+    th, td { border: 1px solid #ddd; padding: 8px; text-align: left; font-size: 14px; }
+    th { background-color: #f2f2f2; }
+    tr:nth-child(even) { background-color: #f9f9f9; }
+    tr:hover { background-color: #ddd; }
+    label { font-weight: bold; }
+    input, select { width: 100%; padding: 6px; box-sizing: border-box; }
+    .button { background-color: #4CAF50; color: white; padding: 10px 20px; border: none; cursor: pointer; margin-top: 20px; display: inline-block; }
+    .button:hover { background-color: #45a049; }
+    #result { margin-top: 20px; padding: 10px; border: 1px solid #ddd; background-color: #f9f9f9; }
+    .green-text { color: green; font-weight: bold; }
+    .red-text { color: red; font-weight: bold; }
+    .blue-text { color: blue; font-weight: bold; }
+    .hidden { display: none !important; }
+  </style>
+  <meta name="generator" content="HubSpot">
+</head>
+
+<body>
+  <div class="container">
+    <div class="header" style="align-items: flex-start;">
+      <img src="https://www.dtccodan.com/assets/general-images/DTC-Logo.png" alt="DTC Logo" class="logo">
+
+      <div style="margin-left: 20px; margin-top: 4px;">
+        <h1 style="margin: 0; line-height: 1.1;">
+          SigLINK Range Estimation Tool
+        </h1>
+        <div style="font-size: 12px; color: #666; margin-top: 4px; display: flex; gap: 20px;">
+          <span>(Beta Version: v2.2)</span>
+          <span>Published Date: 06/02/2026</span>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <p>This tool is used to estimate the range of the SigLINK Radio (Wi-Fi 6 - 802.11ax). It does not account for conditions such as signal blockage or interference.</p>
+    </div>
+
+    <form id="frm1" action="/action_page.php">
+      <table>
+        <tbody>
+          <tr>
+            <td><label for="telemetry">Telemetry (Kbps):</label></td>
+            <td><input type="number" id="telemetry" min="0" step="1" value="50"></td>
+            <td><label for="video">Video Stream (Mbps):</label></td>
+            <td><input type="number" id="video" min="0" step="0.1" value="3"></td>
+          </tr>
+
+          <tr>
+            <td><label for="frequency">Center Frequency (MHz):</label></td>
+            <td><input type="number" id="frequency" value="2450" oninput="syncRadioFromFrequency(); updatePowerLimit()"></td>
+            <td><label for="bw">Channel Bandwidth (MHz):</label></td>
+            <td>
+              <select name="bw" id="bw">
+                <option value="5">5 MHz</option>
+                <option value="10">10 MHz</option>
+                <option value="20" selected>20 MHz</option>
+                <option value="40">40 MHz</option>
+              </select>
+            </td>
+          </tr>
+
+          <tr>
+            <td><label for="antennas">Number of Antennas:</label></td>
+            <td>
+              <select name="antennas" id="antennas">
+                <option value="1">1</option>
+                <option value="2" selected>2</option>
+              </select>
+            </td>
+            <td><label for="streams">Number of Data Streams:</label></td>
+            <td>
+              <select name="streams" id="streams">
+                <option value="1" selected>1</option>
+                <option value="2">2</option>
+              </select>
+            </td>
+          </tr>
+
+          <tr>
+            <td><label for="fadeMargin">Fade Margin (dB):</label></td>
+            <td><input type="number" id="fadeMargin" value="10" min="0" max="30"></td>
+            <td><label for="antGain">TX + RX Antenna Gain (dBi):</label></td>
+            <td><input type="number" id="antGain" value="6" min="0" max="100"></td>
+          </tr>
+
+          <tr>
+            <td><label for="overGround">Near Ground level? (true/false):</label></td>
+            <td><input type="checkbox" id="overGround"></td>
+            <td><label for="AGL">Height Above Ground Level (AGL):</label></td>
+            <td>
+              <select id="unit" onchange="convertAGLUnit()">
+                <option value="meters">Meters</option>
+                <option value="feet" selected>Feet</option>
+              </select>
+              <input type="number" id="AGL" value="400" min="0" max="10000">
+            </td>
+          </tr>
+
+          <tr>
+            <td><label for="powerLimit">SigLINK Configured Power (dBm):</label></td>
+            <td><input type="number" id="powerLimit" value="32" min="0" max="32"></td>
+            <td><label for="sigVariant">Wi-Fi OEM Transceiver / Radio:</label></td>
+            <td>
+              <select name="sigVariant" id="sigVariant" onchange="syncFrequencyFromRadio(); updatePowerLimit()">
+                <option value="2S" selected>SigLINK (2.4GHz)</option>
+                <option value="5S">SigLINK (5GHz)</option>
+              </select>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <input type="button" onclick="postInput2(); toggleMCSButton()" value="Estimate Range" style="font-weight: 500;" class="button">
+    </form>
+
+    <br>
+    <canvas id="myChart" style="width:100%; max-width:750px; display:block; margin: 0 auto;"></canvas>
+    <div id="result"></div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/2.9.4/Chart.js"></script>
+
+  <script>
+    let mcsView = 'diversity';
+
+    function getMcsTableForFrequency(freqMHz) {
+      if (freqMHz >= SIGLINK_MCS_TABLES['2S'].minFreqMHz && freqMHz <= SIGLINK_MCS_TABLES['2S'].maxFreqMHz) return SIGLINK_MCS_TABLES['2S'];
+      if (freqMHz >= SIGLINK_MCS_TABLES['5S'].minFreqMHz && freqMHz <= SIGLINK_MCS_TABLES['5S'].maxFreqMHz) return SIGLINK_MCS_TABLES['5S'];
+      return null;
+    }
+
+    function syncRadioFromFrequency() {
+      const freqInput = document.getElementById('frequency');
+      const variantSelect = document.getElementById('sigVariant');
+      const freqMHz = parseFloat(freqInput.value);
+      const table = getMcsTableForFrequency(freqMHz);
+
+      if (table) {
+        sigVariant = table.id;
+        variantSelect.value = table.id;
+      } else {
+        sigVariant = variantSelect.value || '2S';
+      }
+
+      return table;
+    }
+
+    function syncFrequencyFromRadio() {
+      const freqInput = document.getElementById('frequency');
+      const variantSelect = document.getElementById('sigVariant');
+
+      sigVariant = variantSelect.value;
+
+      if (sigVariant === '2S') {
+        freqInput.value = 2450;
+        frequency = 2450;
+      } else if (sigVariant === '5S') {
+        freqInput.value = 5200;
+        frequency = 5200;
+      }
+    }
+
+    function updatePowerLimit() {
+      const powerLimit = document.getElementById('powerLimit');
+      const antennas = document.getElementById('antennas');
+      const streams = document.getElementById('streams');
+      const table = syncRadioFromFrequency() || SIGLINK_MCS_TABLES[sigVariant] || SIGLINK_MCS_TABLES['2S'];
+
+      powerLimit.max = table.powerLimitMax;
+      if (+powerLimit.value > table.powerLimitMax) powerLimit.value = table.powerLimitMax;
+
+      antennas.max = 2;
+      if (+antennas.value > 2) antennas.value = 2;
+      streams.max = 2;
+      if (+streams.value > +antennas.value) streams.value = antennas.value;
+    }
+
+    function toggleMCSButton() {
+      const mcsButton = document.getElementById('mcsButton0_7');
+      const mcsButton2 = document.getElementById('mcsButton8_plus');
+
+      if (!mcsButton || !mcsButton2) return;
+      mcsButton2.classList.remove('hidden');
+    }
+
+    let myChart;
+
+    const ipv4 = 20, eth2 = 14, batAdv = 10, llc = 8, ieee80211 = 42, phy = 4;
+    let headerTotal = ipv4 + eth2 + batAdv + llc + ieee80211 + phy;
+
+    const mpduDelimiter = 0, aifs = 8, cwSize = 15, ackSize = 14, baSize = 32, phyHeader11n = 40, ltf = 4, sifs = 10;
+
+    const SIGLINK_MCS_TABLES = {
+      '2S': {
+        id: '2S',
+        name: 'SigLINK HE (2.4GHz)',
+        minFreqMHz: 2350,
+        maxFreqMHz: 2900,
+        powerLimitMax: 32,
+        rows: [
+          { freqMHz: 2312, txPower: [28.5, 27.4, 26.5, 25.55, 24.8, 24.2, 23.4, 22.35, 21.95, 21.4, 21.15, 20.95], rxSensitivity: [-88.5, -87.5, -85.5, -82, -79, -75, -73.5, -72.5, -68, -66.5, -63.5, -61.5] },
+          { freqMHz: 2352, txPower: [28.65, 27.6, 26.75, 25.8, 25.1, 24.45, 23.6, 22.6, 22.1, 21.6, 21.1, 21.1], rxSensitivity: [-88, -87.5, -85.5, -82, -78.5, -74.5, -73, -72, -68, -65.5, -63, -61] },
+          { freqMHz: 2392, txPower: [28.7, 27.65, 26.8, 25.85, 25.15, 24.5, 23.6, 22.6, 22, 21.5, 21, 21.05], rxSensitivity: [-87.5, -85.5, -84, -81.5, -77, -74.5, -72.5, -71.5, -67, -65.5, -62, -60.5] },
+          { freqMHz: 2412, txPower: [28.9, 27.85, 26.95, 26, 25.45, 24.55, 23.6, 22.5, 21.95, 21.3, 20.9, 20.95], rxSensitivity: [-88.5, -87, -84.5, -81, -78, -74, -73.5, -71.5, -67.5, -66.5, -62.5, -60.5] },
+          { freqMHz: 2437, txPower: [29.55, 27.85, 26.95, 26, 25.55, 24.6, 23.65, 22.65, 22, 21.4, 21, 21], rxSensitivity: [-86.5, -87.5, -84.5, -81, -77.5, -74.5, -73.5, -71.5, -67.5, -66.5, -62.5, -61.5] },
+          { freqMHz: 2452, txPower: [29.55, 27.85, 26.9, 26, 25.4, 24.6, 23.65, 22.5, 22, 21.4, 20.95, 20.9], rxSensitivity: [-88.5, -88, -86, -83, -79.5, -75.5, -74, -72.5, -68.5, -67, -63.5, -62.5] },
+          { freqMHz: 2472, txPower: [29.5, 27.75, 26.85, 26.05, 25.5, 24.6, 23.6, 22.5, 22, 21.4, 20.95, 20.95], rxSensitivity: [-90, -88.5, -85.5, -82.5, -79.5, -75.5, -74.5, -73, -69, -67.5, -64, -62] },
+          { freqMHz: 2512, txPower: [28.95, 27.15, 26.2, 25.4, 24.8, 23.95, 23, 22.05, 21.6, 21, 20.5, 20.55], rxSensitivity: [-89, -88.5, -86, -83, -79, -75.5, -74, -72.5, -69, -67.5, -64, -62] },
+          { freqMHz: 2552, txPower: [28.45, 26.75, 25.85, 25, 24.5, 23.65, 22.75, 21.8, 21.2, 20.7, 20.2, 20.25], rxSensitivity: [-89, -88.5, -86.5, -83, -80, -75.5, -74, -72.5, -69, -68, -64.5, -62] },
+          { freqMHz: 2592, txPower: [27.95, 26.5, 25.6, 24.8, 24.2, 23.4, 22.6, 21.55, 20.95, 20.45, 20.05, 20.05], rxSensitivity: [-90.5, -90, -87.5, -85, -81.5, -77.5, -76, -75, -70, -69, -65.5, -64] },
+          { freqMHz: 2632, txPower: [27.2, 26.3, 25.3, 24.45, 23.9, 23.15, 22.2, 21.2, 20.75, 20.2, 19.7, 19.7], rxSensitivity: [-89.5, -89, -87, -84, -80.5, -76.5, -75, -74, -69.5, -68, -64.5, -63] },
+          { freqMHz: 2672, txPower: [26.2, 26.2, 25.45, 23.85, 23.35, 23.1, 22.4, 21.35, 20.8, 20.25, 19.85, 19.8], rxSensitivity: [-90.5, -89.5, -87.5, -84.5, -81.5, -77.5, -76, -74.5, -70.5, -68.5, -65, -64] },
+          { freqMHz: 2712, txPower: [25, 24.9, 24.9, 22.5, 21.95, 21.95, 21.9, 21.25, 20.75, 20.55, 17.85, 17.6], rxSensitivity: [-90, -89, -87.5, -84.5, -81, -77, -76, -74.5, -70, -68.5, -65, -63.5] },
+          { freqMHz: 2752, txPower: [24.1, 24.1, 24.05, 21.6, 21.1, 21.1, 21.1, 21, 19.95, 16.65, 11.7, 11.55], rxSensitivity: [-89.5, -89, -87, -84, -81, -77, -75, -74, -70, -68, -64.5, -63] },
+          { freqMHz: 2792, txPower: [23.4, 23.35, 23.35, 20.9, 20.4, 20.4, 20.4, 20.4, 16.35, 12.65, 7.6, 8.05], rxSensitivity: [-89.5, -88.5, -86, -84, -80, -76, -75, -73, -69, -67.5, -64, -62] },
+          { freqMHz: 2832, txPower: [22.4, 22.4, 22.4, 19.85, 19.35, 19.35, 19.35, 19.4, 14.6, 11.65, 8.35, 8.35], rxSensitivity: [-89, -88, -86, -83, -80, -76, -74, -73, -69, -67.5, -63.5, -62] },
+          { freqMHz: 2872, txPower: [21.35, 21.4, 21.35, 18.7, 18.2, 18.2, 18.15, 18.2, 15.1, 12.45, 9.95, 9.9], rxSensitivity: [-83.5, -83.5, -80.5, -80, -75.5, -73, -71, -67.5, -65.5, -63, -60.5, -57.5] },
+          { freqMHz: 2912, txPower: [19.5, 19.5, 19.45, 16.65, 16.05, 16.05, 16.05, 16.1, 16.15, 13.1, 10.5, 10.5], rxSensitivity: [-87, -87, -85, -82, -78.5, -74.5, -73, -71.5, -67.5, -66, -62, -60.5] },
+          { freqMHz: 2952, txPower: [17.6, 17.6, 17.6, 14.65, 14.1, 14.1, 14.05, 14.15, 14.1, 14.1, 12.4, 12.4], rxSensitivity: [-85.5, -85.5, -84, -81, -78, -74, -72, -70.5, -66.5, -65, -61.5, -60] },
+          { freqMHz: 2992, txPower: [15.75, 15.7, 15.7, 12.7, 12.2, 12.1, 12.1, 12.2, 12.2, 12.2, 12.2, 12.15], rxSensitivity: [-82.5, -82, -80.5, -79, -75, -72, -70, -67.5, -65, -63, -59.5, -57] },
+          { freqMHz: 3032, txPower: [13.65, 13.7, 13.65, 10.65, 10.15, 10.05, 10.05, 10.15, 10.15, 10.1, 10.15, 10.1], rxSensitivity: [-85.5, -85, -83, -80, -77, -73, -71.5, -70, -66, -64.5, -60.5, -59] }
+        ]
+      },
+      '5S': {
+        id: '5S',
+        name: 'SigLINK HE (5GHz)',
+        minFreqMHz: 4900,
+        maxFreqMHz: 5925,
+        powerLimitMax: 32,
+        rows: [
+          { freqMHz: 5020, txPower: [28.45, 25.9, 25.8, 25.95, 25.25, 24.4, 22.5, 22.5, 22.25, 22.25, 21.85, 21.9], rxSensitivity: [-91.5, -90.5, -89, -86, -83, -79, -77, -76, -72, -70, -66.5, -65] },
+          { freqMHz: 5060, txPower: [29.05, 26, 26, 26, 25.4, 24.45, 22.3, 22.35, 22.1, 22.1, 21.65, 21.6], rxSensitivity: [-92, -91, -89, -86, -83, -79, -77, -76, -72, -70.5, -67, -65.5] },
+          { freqMHz: 5100, txPower: [29.25, 25.85, 25.85, 25.85, 25.25, 24.4, 22.15, 22.1, 21.95, 21.85, 21.5, 21.45], rxSensitivity: [-91.5, -91, -89, -86, -83, -79, -77.5, -76, -72, -70, -67, -65] },
+          { freqMHz: 5140, txPower: [29.35, 25.75, 25.65, 25.75, 25.15, 24.3, 22, 21.95, 21.8, 21.7, 21.35, 21.3], rxSensitivity: [-92, -91, -89, -86, -83, -79, -77.5, -76, -72, -70.5, -67, -65] },
+          { freqMHz: 5180, txPower: [29.4, 25.6, 25.6, 25.55, 24.9, 24.1, 21.95, 21.9, 21.75, 21.7, 21.25, 21.25], rxSensitivity: [-91.5, -91, -89, -86, -83, -79, -77, -76, -72, -70, -67, -65] },
+          { freqMHz: 5220, txPower: [29.25, 25.5, 25.45, 25.6, 24.95, 24.1, 22.05, 21.95, 21.8, 21.75, 21.4, 21.35], rxSensitivity: [-91, -91, -89, -86, -83, -78.5, -77, -76, -72, -70, -67, -65] },
+          { freqMHz: 5260, txPower: [29.25, 25.55, 25.4, 25.45, 24.9, 24.05, 21.85, 21.8, 21.65, 21.6, 21.15, 21.15], rxSensitivity: [-91.5, -91, -89, -86, -82, -78.5, -77, -75.5, -71.5, -70, -66.5, -65] },
+          { freqMHz: 5300, txPower: [28.9, 25.4, 25.35, 25.4, 24.75, 23.95, 21.7, 21.7, 21.55, 21.55, 21.15, 21.1], rxSensitivity: [-90.5, -91, -88, -85.5, -82, -78, -76.5, -75, -71, -69.5, -66, -64] },
+          { freqMHz: 5340, txPower: [28.8, 25.65, 25.65, 25.6, 24.7, 23.85, 21.65, 21.55, 21.45, 21.45, 21, 20.95], rxSensitivity: [-90.5, -90, -88, -85.5, -82, -78, -76, -75, -71, -69.5, -66, -64] },
+          { freqMHz: 5380, txPower: [28.75, 25.5, 25.45, 25.5, 24.55, 23.75, 21.65, 21.55, 21.55, 21.45, 21.05, 21], rxSensitivity: [-91, -90, -88, -85, -82, -78, -77, -75, -71, -69, -65.5, -64] },
+          { freqMHz: 5420, txPower: [28.85, 26, 25.5, 25.95, 24.7, 23.8, 21.7, 21.65, 21.65, 21.6, 21.15, 21.1], rxSensitivity: [-91, -90, -88, -85.5, -82, -78, -76.5, -75, -71, -69.5, -66, -64] },
+          { freqMHz: 5460, txPower: [29.25, 26.2, 26, 26.1, 24.85, 23.95, 21.9, 21.9, 21.7, 21.7, 21.25, 21.25], rxSensitivity: [-91, -91, -89, -85.5, -82.5, -78, -77, -76, -71, -70, -66.5, -64.5] },
+          { freqMHz: 5500, txPower: [29.35, 24.5, 24.45, 24.55, 24.9, 23.9, 21.8, 21.65, 21.55, 21.55, 21.1, 21.1], rxSensitivity: [-91.5, -91, -89, -86, -82.5, -78.5, -77, -76, -71.5, -70, -66, -65] },
+          { freqMHz: 5540, txPower: [29.4, 24.4, 24.35, 24.35, 24.8, 23.85, 21.7, 21.65, 21.55, 21.55, 21.1, 21.15], rxSensitivity: [-91.5, -91, -89, -86, -83, -78.5, -77, -76, -71.5, -70, -66.5, -65] },
+          { freqMHz: 5580, txPower: [29.4, 24.4, 24.4, 24.4, 24.8, 23.95, 21.7, 21.65, 21.5, 21.5, 21.1, 21.05], rxSensitivity: [-91, -91, -89, -86, -83, -79, -77, -76, -71.5, -70, -67, -65] },
+          { freqMHz: 5620, txPower: [29.25, 24.3, 24.3, 24.4, 24.7, 23.8, 21.8, 21.7, 21.6, 21.6, 21.1, 21.1], rxSensitivity: [-91, -91, -89, -86, -82.5, -78.5, -77, -76, -71, -70, -66.5, -65] },
+          { freqMHz: 5660, txPower: [29.2, 24.35, 24.3, 24.3, 24.7, 23.95, 21.8, 21.65, 21.55, 21.55, 21.15, 21.15], rxSensitivity: [-91, -90.5, -88.5, -86, -82.5, -78, -77, -75.5, -71, -70, -66, -65] },
+          { freqMHz: 5700, txPower: [29, 24.4, 24.35, 24.35, 24.7, 23.8, 22.2, 21.75, 21.5, 21, 20.2, 20.2], rxSensitivity: [-91.5, -91, -88.5, -86, -82.5, -78, -77, -75.5, -71, -70, -66, -65] },
+          { freqMHz: 5745, txPower: [28.45, 23.4, 23.4, 23.4, 23.75, 23.35, 22.1, 21.65, 21.35, 20.8, 20, 20], rxSensitivity: [-90.5, -90, -88, -85, -82, -78, -76.5, -75, -70.5, -69.5, -66, -64] },
+          { freqMHz: 5780, txPower: [28.15, 23.45, 23.4, 23.4, 23.75, 23.35, 22.05, 21.6, 21.4, 20.85, 20, 20.1], rxSensitivity: [-91, -90, -88, -85, -82, -78, -76.5, -75, -70.5, -69.5, -66, -64] },
+          { freqMHz: 5820, txPower: [27.55, 23.5, 23.5, 23.5, 23.7, 23.2, 21.8, 21.5, 21.3, 20.8, 19.9, 19.9], rxSensitivity: [-90, -90, -87.5, -84.5, -81.5, -77, -75.5, -74.5, -70, -69, -65, -63.5] },
+          { freqMHz: 5860, txPower: [27.75, 23.45, 23.4, 23.4, 23.65, 23.1, 21.95, 21.55, 21.4, 20.85, 20, 20], rxSensitivity: [-90, -89.5, -87.5, -84.5, -81.5, -77, -75.5, -74.5, -70, -68.5, -65, -63.5] },
+          { freqMHz: 5900, txPower: [27.85, 23.5, 23.45, 23.45, 23.7, 23.25, 22.2, 21.8, 21.65, 21.05, 20.2, 20.25], rxSensitivity: [-90.5, -90, -88, -85, -81.5, -77.5, -76, -74.5, -70.5, -69, -65.5, -63.5] },
+          { freqMHz: 5920, txPower: [28.1, 23.75, 23.7, 23.75, 24, 23.45, 21.25, 20.95, 21.05, 21, 21.2, 21.55], rxSensitivity: [-90.5, -90, -88, -85, -81.5, -77.5, -76, -75, -70.5, -69.5, -65.5, -63.5] }
+        ]
+      }
+    };
+
+    function getCeilingFrequencyRow(table, freqMHz) {
+      if (!table || !table.rows || table.rows.length === 0) return null;
+      for (const row of table.rows) {
+        if (freqMHz <= row.freqMHz) return row;
+      }
+      return table.rows[table.rows.length - 1];
+    }
+
+    const he_modulation = [
+      'BPSK','QPSK','QPSK','16-QAM','16-QAM',
+      '64-QAM','64-QAM','64-QAM',
+      '256-QAM','256-QAM',
+      '1024-QAM','1024-QAM'
+    ];
+
+    const he_codingRate = [
+      1/2, 1/2, 3/4,
+      1/2, 3/4,
+      2/3, 3/4, 5/6,
+      3/4, 5/6,
+      3/4, 5/6
+    ];
+
+    const he_bitsPerSymbol = [1,2,2,4,4,6,6,6,8,8,10,10];
+
+    function SLModel(modelName, power, sensitivity) {
+      this.name = modelName;
+      this.power = power;
+      this.sensitivity = sensitivity;
+      this.modulation = ['BPSK', 'QPSK', 'QPSK', '16-QAM', '16-QAM', '64-QAM', '64-QAM', '64-QAM'];
+      this.codingRate = [1 / 2, 1 / 2, 3 / 4, 1 / 2, 3 / 4, 2 / 3, 3 / 4, 5 / 6];
+      this.bitsPerSymbol = [1, 2, 2, 4, 4, 6, 6, 6];
+    }
+
+    function makeSiglinkHEModel() {
+      const table = syncRadioFromFrequency() || SIGLINK_MCS_TABLES[sigVariant] || SIGLINK_MCS_TABLES['2S'];
+      const row = getCeilingFrequencyRow(table, frequency) || { freqMHz: frequency, txPower: [], rxSensitivity: [] };
+      const m = new SLModel(table.name, [...row.txPower], [...row.rxSensitivity]);
+      m.tableFreqMHz = row.freqMHz;
+      m.modulation = [...he_modulation];
+      m.codingRate = [...he_codingRate];
+      m.bitsPerSymbol = [...he_bitsPerSymbol];
+      return m;
+    }
+
+    let bw = 20;
+    let psr = 90;
+    let txop = 100000;
+    let ampdu = 10;
+    let antennas = 2;
+    let streams = 2;
+    let udp = 1500;
+    let antGain = 6;
+    let fadeMargin = 10;
+    let frequency = 2450;
+    let fresnelClearancePercent = 60;
+    let overGround = 0;
+    let sigVariant = '2S';
+    let powerLimit = 32;
+    let unit = document.getElementById("unit").value;
+    let AGL = parseFloat(document.getElementById("AGL").value);
+    let AGLm = unit === 'feet' ? (AGL / 3.28084) : AGL;
+
+    let giRate = 13;
+    let basicRate = 12;
+
+    let newRadio = makeSiglinkHEModel();
+
+    function convertAGLUnit() {
+      const AGLInput = document.getElementById('AGL');
+      const unitSelect = document.getElementById('unit');
+      let AGLValue = parseFloat(AGLInput.value);
+
+      if (unitSelect.value === 'feet') {
+        AGLInput.value = (AGLValue * 3.28084).toFixed(2);
+      } else {
+        AGLInput.value = (AGLValue / 3.28084).toFixed(2);
+      }
+    }
+
+    function postInput() {
+      mcsView = 'multiplex';
+
+      frequency = +document.getElementById("frequency").value;
+      bw = +document.getElementById("bw").value;
+      antennas = +document.getElementById("antennas").value;
+      streams = +document.getElementById("streams").value;
+      antGain = +document.getElementById("antGain").value;
+      fadeMargin = +document.getElementById("fadeMargin").value;
+      overGround = document.getElementById("overGround").checked ? 1 : 0;
+      syncRadioFromFrequency();
+      powerLimit = +document.getElementById("powerLimit").value;
+      unit = document.getElementById("unit").value;
+      AGL = parseFloat(document.getElementById("AGL").value);
+      AGLm = unit === 'feet' ? (AGL / 3.28084) : AGL;
+
+      analyzeOutput();
+
+      const mcsButton = document.getElementById('mcsButton0_7');
+      const mcsButton2 = document.getElementById('mcsButton8_plus');
+      if (mcsButton2) mcsButton2.style.backgroundColor = 'green';
+      if (mcsButton) mcsButton.style.backgroundColor = '#0078D4';
+    }
+
+    function postInput2() {
+      mcsView = 'diversity';
+
+      frequency = +document.getElementById("frequency").value;
+      bw = +document.getElementById("bw").value;
+      antennas = +document.getElementById("antennas").value;
+      streams = 1;
+      antGain = +document.getElementById("antGain").value;
+      fadeMargin = +document.getElementById("fadeMargin").value;
+      overGround = document.getElementById("overGround").checked ? 1 : 0;
+      syncRadioFromFrequency();
+      powerLimit = +document.getElementById("powerLimit").value;
+      unit = document.getElementById("unit").value;
+      AGL = parseFloat(document.getElementById("AGL").value);
+      AGLm = unit === 'feet' ? (AGL / 3.28084) : AGL;
+
+      analyzeOutput();
+      toggleMCSButton();
+
+      const mcsButton = document.getElementById('mcsButton0_7');
+      const mcsButton2 = document.getElementById('mcsButton8_plus');
+      if (mcsButton) mcsButton.style.backgroundColor = 'green';
+      if (mcsButton2) mcsButton2.style.backgroundColor = '#0078D4';
+    }
+
+    function analyzeOutput() {
+      if (myChart) {
+        myChart.destroy();
+      }
+
+      ampdu = 10;
+
+      let telemetryMbps = parseFloat(document.getElementById("telemetry").value) / 1000;
+      let videoMbps = parseFloat(document.getElementById("video").value);
+      let totalThroughput = telemetryMbps + videoMbps;
+      unit = document.getElementById("unit").value;
+      let AGLm_local = unit === 'feet' ? (AGL / 3.28084) : AGL;
+
+      let rangeEstFinal = '';
+      let finalMcsRate = '';
+      let rangeEstMax = '';
+      let finalAGL = '';
+      let maxAGL = '';
+      let maxMcsRate = '';
+
+      switch (bw) {
+        case 40:
+          giRate = 14.4;
+          break;
+        default:
+          giRate = 13;
+          break;
+      }
+
+      const selectedTable = syncRadioFromFrequency();
+      newRadio = makeSiglinkHEModel();
+
+      let payload = udp + headerTotal;
+      streams = Math.min(streams, antennas);
+      let stbw = bw;
+      if (bw > 20) stbw = 20;
+
+      let slotTime = 4 + Math.ceil(17 * 5 / stbw, 1);
+      let phyOverhead = (aifs + cwSize) * slotTime + (phyHeader11n + streams * ltf) * 20 / bw;
+
+      let freqCorrection = 0;
+      if (overGround) {
+        freqCorrection = Math.round(10000 * (-0.0000000000313 * Math.pow(frequency, 3) + 0.0000004618 * Math.pow(frequency, 2) - 0.0024096 * frequency + 5.8421)) / 10000;
+        if (ampdu > 2) ampdu = 2;
+      } else {
+        freqCorrection = 0;
+      }
+
+      const mcsCount = newRadio.power.length;
+
+      let rangeEstList = [];
+      let mcsIndex = [];
+      let linkSpeed = [];
+      let basicSpeed = [];
+      let maxFrames = [];
+      let ampduWindow = [];
+      let phyTime = [];
+      let timeNoTransit = [];
+      let timeTotal = [];
+      let tptIdeal = [];
+      let tptMax = [];
+      let tptAdjusted = [];
+      let fresnelClearanceDistance = [];
+      let baRes = [];
+      let nWayTransit = [];
+      let range = [];
+      let sensitivity = [...newRadio.sensitivity];
+      let power = [...newRadio.power];
+
+      for (let index = 0; index < mcsCount; index++) {
+        let p = (power[index] !== undefined) ? power[index] : power[power.length - 1];
+        power[index] = Math.min(p, powerLimit - 3);
+
+        let s = (sensitivity[index] !== undefined) ? sensitivity[index] : sensitivity[sensitivity.length - 1];
+        sensitivity[index] = s - 10 * Math.log10(antennas / streams) - 10 * Math.log10(20 / bw);
+
+        mcsIndex[index] = index;
+
+        linkSpeed[index] = newRadio.bitsPerSymbol[index] * newRadio.codingRate[index] * streams * giRate * bw / 20;
+        basicSpeed[index] = basicRate * bw / 20 * newRadio.bitsPerSymbol[index] * Math.min(newRadio.codingRate[index], 0.75);
+
+        maxFrames[index] = Math.max(Math.min(txop / (payload * 8 / linkSpeed[index]), ampdu), 1);
+        ampduWindow[index] = payload * maxFrames[index];
+
+        phyTime[index] = (ampdu - 1) * mpduDelimiter + Math.ceil((ampduWindow[index] * 8 / linkSpeed[index]) / 4, 1) * 4;
+
+        baRes[index] = sifs + (phyHeader11n + streams * ltf) + Math.ceil((baSize * 8) / basicSpeed[index] / (bw / 20), 1);
+
+        range[index] = (Math.pow(10, (power[index] - sensitivity[index] - fadeMargin + antGain) / (20 + freqCorrection)) * 300 / frequency / 4 / Math.PI).toFixed(1);
+
+        nWayTransit[index] = Math.round(1000 * 4 * range[index] / 300) / 1000;
+
+        timeNoTransit[index] = phyTime[index] + phyOverhead + baRes[index];
+
+        timeTotal[index] = (timeNoTransit[index] + nWayTransit[index]).toFixed(1);
+
+        tptIdeal[index] = (maxFrames[index] * udp * 8 / timeNoTransit[index]).toFixed(1);
+
+        tptMax[index] = (maxFrames[index] * udp * 8 / timeTotal[index]).toFixed(1);
+
+        tptAdjusted[index] = (tptMax[index] * psr / 100).toFixed(2);
+
+        fresnelClearanceDistance[index] = (8.66 * Math.sqrt(range[index] / frequency) * fresnelClearancePercent / 100).toFixed(1);
+
+        let rangeEst = range[index];
+        let mcsBasic = mcsIndex[index];
+        let estAGL = fresnelClearanceDistance[index];
+
+        unit = document.getElementById("unit").value;
+        let AGL_in = parseFloat(document.getElementById("AGL").value);
+        let AGLm_now = (unit === 'feet') ? (AGL_in / 3.28084) : AGL_in;
+
+        if (index === 0) {
+          finalAGL = estAGL;
+          rangeEstFinal = rangeEst;
+          finalMcsRate = mcsBasic;
+        } else if (totalThroughput > tptAdjusted[index - 1]) {
+          rangeEstFinal = rangeEst;
+          finalMcsRate = mcsBasic;
+          finalAGL = estAGL;
+        } else if (AGLm_now < fresnelClearanceDistance[index - 1]) {
+          rangeEstFinal = rangeEst;
+          finalAGL = estAGL;
+          finalMcsRate = mcsBasic;
+        }
+
+        if (index === 0) {
+          rangeEstMax = rangeEst;
+          maxAGL = estAGL;
+          maxMcsRate = mcsBasic;
+        }
+
+        let listClass = totalThroughput > tptAdjusted[index] ? 'red-text' : 'green-text';
+        let fresnelDeficit = ((AGLm_now - finalAGL) > 0) ? 'green-text' : 'red-text';
+
+        rangeEstList.push({
+          mcs: mcsBasic,
+          html: `<li class="${listClass} ${fresnelDeficit}">MCS ${mcsBasic}: ${rangeEst} meters (Adjusted Throughput: ${tptAdjusted[index]} Mbps)</li>`
+        });
+      }
+
+      var xValues = [...range].reverse();
+      var yValues = [...tptAdjusted].reverse();
+      var yValuesSec = [...fresnelClearanceDistance].reverse();
+
+      const ctx = document.getElementById('myChart').getContext('2d');
+
+      const gradientGreen = ctx.createLinearGradient(0, 0, 0, 400);
+      gradientGreen.addColorStop(0, "rgba(0, 255, 0, 0.7)");
+      gradientGreen.addColorStop(1, "rgba(0, 255, 0, 0)");
+
+      const gradientRed = ctx.createLinearGradient(0, 0, 0, 400);
+      gradientRed.addColorStop(0, "rgba(255, 0, 0, 0.7)");
+      gradientRed.addColorStop(1, "rgba(255, 0, 0, 0)");
+
+      const gradientBlue = ctx.createLinearGradient(0, 0, 0, 400);
+      gradientBlue.addColorStop(0, "rgba(0, 136, 255, 0.7)");
+      gradientBlue.addColorStop(1, "rgba(0, 136, 255, 0)");
+
+      myChart = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels: xValues,
+          datasets: [
+            {
+              label: 'Throughput (Within Estimated Range) >',
+              yAxisID: 'A',
+              fill: true,
+              lineTension: 0,
+              borderColor: "#00b300",
+              backgroundColor: gradientGreen,
+              data: yValues.map((value, index) => {
+                return parseFloat(xValues[index]) <= parseFloat(rangeEstFinal) ? value : null;
+              })
+            },
+            {
+              label: 'Throughput (Beyond Estimated Range) <',
+              yAxisID: 'A',
+              fill: true,
+              lineTension: 0,
+              borderColor: "#b30000",
+              backgroundColor: gradientRed,
+              data: yValues.map((value, index) => {
+                return parseFloat(xValues[index]) >= parseFloat(rangeEstFinal) ? value : null;
+              })
+            },
+            {
+              label: 'Fresnel-Zone Clearance (Below AGL) >',
+              yAxisID: 'B',
+              fill: true,
+              lineTension: 0,
+              borderColor: "#0088ff",
+              backgroundColor: gradientBlue,
+              data: yValuesSec.map((value, index) => {
+                return parseFloat(yValuesSec[index]) <= parseFloat(finalAGL) ? value : null;
+              })
+            },
+            {
+              label: 'Fresnel-Zone Clearance (Above AGL) <',
+              yAxisID: 'B',
+              fill: true,
+              lineTension: 0,
+              borderColor: "#b30000",
+              backgroundColor: gradientRed,
+              data: yValuesSec.map((value, index) => {
+                return parseFloat(yValuesSec[index]) >= parseFloat(finalAGL) ? value : null;
+              })
+            }
+          ]
+        },
+        options: {
+          legend: { display: true, position: "bottom" },
+          scales: {
+            yAxes: [
+              { id: 'A', position: 'left', type: 'linear', scaleLabel: { display: true, labelString: 'Throughput (Mbps)' } },
+              { id: 'B', position: 'right', type: 'linear', scaleLabel: { display: true, labelString: 'Fresnel Zone Clearance (m)' } }
+            ],
+            xAxes: [{ scaleLabel: { display: true, labelString: 'Distance (m)' } }]
+          },
+          elements: { point: { radius: 3 } }
+        }
+      });
+
+      const maxMcsDisplay = 11;
+      const divTitle = `Estimated Ranges for MCS 0-${maxMcsDisplay} (TX/RX table row: ${newRadio.tableFreqMHz} MHz)`;
+
+      const diversityItems = rangeEstList.filter(x => x.mcs >= 0 && x.mcs <= 7).map(x => x.html);
+      const multiplexItems = rangeEstList.filter(x => x.mcs >= 8 && x.mcs <= maxMcsDisplay).map(x => x.html);
+
+      const listToShow = (mcsView === 'diversity') ? diversityItems : multiplexItems;
+
+      let rangeMaxClass = (rangeEstMax === rangeEstFinal) ? 'green-text' : 'red-text';
+      let fresnelDeficit = ((AGLm_local - finalAGL) > 0) ? 'green-text' : 'red-text';
+
+      const warningHtml = selectedTable ? '' : `
+        <table>
+          <tr><th>Frequency Warning</th></tr>
+          <tr><td><span class="red-text">${frequency} MHz is outside the supported SigLINK radio ranges. Use 2350-2900 MHz for 2.4 GHz or 4900-5925 MHz for 5 GHz. The selected radio table was used as a fallback.</span></td></tr>
+        </table>`;
+
+      document.getElementById("result").innerHTML = `
+        ${warningHtml}
+        <table style="margin-top: 0px;">
+          <th colspan="2">Wi-Fi 6 (HE) - ${newRadio.name} Rates (MCS 0-11)</th>
+          <tr>
+            <td colspan="2">
+              <input type="button" id="mcsButton0_7" onclick="postInput2()" value="MCS 0-7 (Longer Max Range)"
+                style="margin-top: 0px; width: 220px; background-color: ${mcsView === 'diversity' ? '#0078D4' : 'green'}; color: white; padding: 3px 5px; border: 1px solid black; border-radius: 4px; font-size: 13px; cursor: pointer; margin-left: 10px;" class="button">
+              <input type="button" id="mcsButton8_plus" onclick="postInput()" value="MCS 8-${maxMcsDisplay} (Higher Throughput)"
+                style="margin-top: 0px; width: 240px; background-color: ${mcsView === 'multiplex' ? '#0078D4' : 'green'}; color: white; padding: 3px 5px; border: 1px solid black; border-radius: 4px; font-size: 13px; cursor: pointer; margin-left: 10px;" class="button">
+            </td>
+          </tr>
+        </table>
+
+        <table>
+          <tr>
+            <th>Total Throughput (Telemetry + Video)</th>
+            <th>Final Estimated Range (MCS ${finalMcsRate})</th>
+          </tr>
+          <tr>
+            <td><span class="${rangeMaxClass}">${totalThroughput.toFixed(2)} Mbps</span></td>
+            <td><span class="green-text">${rangeEstFinal} meters</span></td>
+          </tr>
+        </table>
+
+        <table>
+          <tr><th colspan="2">${divTitle}</th></tr>
+          <tr>
+            <td colspan="2">
+              <ul>${listToShow.join('')}</ul>
+            </td>
+          </tr>
+        </table>
+
+        <table>
+          <tr>
+            <th>Max Theoretical Range (MCS ${maxMcsRate})</th>
+            <th>Max Range Throughput (MCS ${maxMcsRate})</th>
+          </tr>
+          <tr>
+            <td><span class="${rangeMaxClass}">${rangeEstMax} meters</span></td>
+            <td><span class="${rangeMaxClass}">${tptAdjusted[0]} Mbps</span></td>
+          </tr>
+          <tr>
+            <th colspan="2" style="text-align: center;">
+              Max Range Throughput Optimization (MCS ${maxMcsRate})
+              <button onclick="toggleAccordion(this)"
+                style="background-color: #0078D4; color: white; padding: 3px 5px; border: 1px solid black; border-radius: 4px; font-size: 13px; cursor: pointer; margin-left: 10px;">
+                Analysis &#x25BC;
+              </button>
+            </th>
+          </tr>
+          <tr>
+            <td colspan="2">
+              <div class="accordion-content" style="display: none;">
+                <ul style="text-align: justify; margin-right: 40px;">
+                  <li>Currently the calculated Modulation and Coding Scheme (MCS) rate is <span class='green-text'>(MCS ${finalMcsRate})</span> to support the "Total Throughput (Telemetry + Video)" of ${totalThroughput.toFixed(2)} Mbps.</li>
+                  <br>
+                  <li>Reduce the "Total Throughput" by <span class="${rangeMaxClass}">-${Math.max(0, (totalThroughput - tptAdjusted[0])).toFixed(2)} Mbps </span> to achieve the (MCS ${maxMcsRate}) diversity rate of ${tptAdjusted[0]} Mbps for maximum range.</li>
+                  <br>
+                  <li>Obtaining a (MCS ${maxMcsRate}) rate could result in a gain of <span class='green-text'>+${Math.max(0, (rangeEstMax - rangeEstFinal)).toFixed(2)} meters </span> for a total range of ${rangeEstMax} meters.</li>
+                </ul>
+              </div>
+            </td>
+          </tr>
+        </table>
+
+        <table>
+          <tr>
+            <th>Required Fresnel-Zone Clearance (m)</th>
+            <th>Clearance Deficit (±): AGL vs. Fresnel Zone (m)</th>
+          </tr>
+          <tr>
+            <td><span class="${fresnelDeficit}">${finalAGL} meters</span></td>
+            <td><span class="${fresnelDeficit}">${(AGLm_local - finalAGL) > 0 ? '+' : ''}${(AGLm_local - finalAGL).toFixed(2)} meters</span></td>
+          </tr>
+
+          <tr>
+            <th colspan="2" style="text-align: center;">
+              Max Range Fresnel-Zone Optimization
+              <button onclick="toggleAccordion(this)"
+                style="background-color: #0078D4; color: white; padding: 3px 5px; border: 1px solid black; border-radius: 4px; font-size: 13px; cursor: pointer; margin-left: 10px;">
+                Analysis &#x25BC;
+              </button>
+            </th>
+          </tr>
+          <tr>
+            <td colspan="2">
+              <div class="accordion-content" style="display: none;">
+                <ul style="text-align: justify; margin-right: 40px;">
+                  <li>Currently the calculated 60% Required Fresnel-Zone Clearence height is <span class='red-text'>${finalAGL} meters</span> at the range of ${rangeEstFinal} meters.</li>
+                  <br>
+                  <li>The input for Above Ground Level (AGL) Height is <span class="${fresnelDeficit}">${AGLm_local.toFixed(2)} meters</span>, which equates to a Clearance Deficit (±) of <span class="${fresnelDeficit}">${(AGLm_local - finalAGL) > 0 ? '+' : ''}${(AGLm_local - finalAGL).toFixed(2)} meters</span> (AGL vs. Fresnel-Zone).</li>
+                  <br>
+                  <li>Increasing the AGL Height vertically by <span class='green-text'>${Math.max(0, (maxAGL - AGLm_local)).toFixed(2)} meters</span>, and obtaining a (MCS ${maxMcsRate}) rate, could result in a gain of <span class='green-text'>+${Math.max(0, (rangeEstMax - rangeEstFinal)).toFixed(2)} meters </span> for a total range of ${rangeEstMax} meters.</li>
+                </ul>
+              </div>
+            </td>
+          </tr>
+        </table>
+      `;
+
+      toggleMCSButton();
+    }
+  </script>
+
+  <script>
+    function toggleAccordion(button) {
+      var content = button.closest('th').parentElement.nextElementSibling.querySelector('.accordion-content');
+      if (!content) return;
+      if (content.style.display === "none" || content.style.display === "") {
+        content.style.display = "block";
+        button.innerHTML = "&#x25B2;";
+      } else {
+        content.style.display = "none";
+        button.innerHTML = "Analysis &#x25BC;";
+      }
+    }
+  </script>
+
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <meta property="og:description" content="">
+  <meta property="og:title" content="Range Estimation Tool ">
+
+  <style>
+    a.cta_button{-moz-box-sizing:content-box !important;-webkit-box-sizing:content-box !important;box-sizing:content-box !important;vertical-align:middle}.hs-breadcrumb-menu{list-style-type:none;margin:0px 0px 0px 0px;padding:0px 0px 0px 0px}.hs-breadcrumb-menu-item{float:left;padding:10px 0px 10px 10px}.hs-breadcrumb-menu-divider:before{content:'›';padding-left:10px}.hs-featured-image-link{border:0}.hs-featured-image{float:right;margin:0 0 20px 20px;max-width:50%}@media (max-width: 568px){.hs-featured-image{float:none;margin:0;width:100%;max-width:100%}}.hs-screen-reader-text{clip:rect(1px, 1px, 1px, 1px);height:1px;overflow:hidden;position:absolute !important;width:1px}
+  </style>
+</body></html>
